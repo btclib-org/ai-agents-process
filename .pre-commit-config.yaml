@@ -408,7 +408,7 @@ repos:
   # reads every workflow and goes further than the schema does, into
   # expressions, contexts and runner labels
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: 0.39.0
+    rev: 0.40.0
     hooks:
       - id: check-dependabot
       # .github/ISSUE_TEMPLATE/ is read the same way and by nothing else
