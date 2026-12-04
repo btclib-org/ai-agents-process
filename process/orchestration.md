@@ -136,11 +136,21 @@ which role reads this file, and where a section named in italics is.
   ```
 
   The class is read when the reviewer is started, and a resumed reviewer
-  keeps its effort. On the cases of the replay set whose diff is
-  Markdown only, the reviewer at `medium` lost no hit of the `high`
-  baseline in the run for ISS btclib-org/ai-agents-process#588 in
-  `replay-set.md`'s *Runs*. On any other branch it stays at `high` until
-  a run of the replay set decides it.
+  keeps its effort. On any other branch the reviewer stays at `high`
+  until a run of the replay set decides it.
+
+  In the run for ISS btclib-org/ai-agents-process#588 in
+  `replay-set.md`'s *Runs*, the reviewer at `medium` had the `high`
+  baseline's hit on PR btclib-org/ai-agents-process#444, its miss on PR
+  btclib-org/ai-agents-process#317 and its `CLEARED` on PR
+  btclib-org/ai-agents-process#522, the Markdown-only cases no memory
+  note confounds. It does not compare the two on PR btclib-org/ecc#484,
+  the other Markdown-only case, where a memory note confounds both (ISS
+  btclib-org/ai-agents-process#677). The run is at `80b7f26`, before
+  later changes to the reviewer's brief, those of ISS
+  btclib-org/ai-agents-process#620 and ISS
+  btclib-org/ai-agents-process#634 to `writing.md`'s *The gates* among
+  them, so `medium` is not measured on the current brief.
 - **A worker that exceeds the time you set is interrupted**, not waited
   for.
 - **Writing runs in parallel; heavy gating runs under the gate lock**
