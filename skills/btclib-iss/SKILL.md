@@ -72,20 +72,18 @@ says which a number is. A pull request among the arguments is
   (`writing.md`'s *Committing and rebasing*). Beyond the issues the next
   bullet lets one pull request take, ports of the standard are the one
   batch (*Ports of the standard*).
-- **Bundle by subject or by file**, as the standard's `CONTRIBUTING.md`
-  says in *One subject, opened as soon as it is written*: issues that
-  share a subject are one pull request, and issues that change the same
-  file may be one too. Issues one decision answers share a subject.
-  Before assigning a worker, look for open issues of both kinds beside
-  the one at hand (`gh issue view` each): take those sharing its subject
-  with it, and you may take those changing the same file. For each
-  script the issues name, or the test of one, look up the script's
-  known-limits issue with the command of `local-review.md`'s *The
-  rounds*, and take it with them, unless a pull request is already open
-  for it (next bullet). Where a branch's issues name neither a script
-  nor its test, the branch does not take that script's known-limits
-  issue, even where it changes the script: the issue's lines wait for
-  the next branch whose issues name the script or its test.
+- **Bundle by subject or by file**, as the tree's `CONTRIBUTING.md` says
+  in *One subject, opened as soon as it is written*. Issues one decision
+  answers share a subject. Before assigning a worker, look for open
+  issues sharing a subject with the one at hand, and for those changing
+  the same file (`gh issue view` each), and take them with it as that
+  section says. For each script the issues name, or the test of one,
+  look up the script's known-limits issue with the command of
+  `local-review.md`'s *The rounds*, and take it with them, unless a pull
+  request is already open for it (next bullet). A branch whose issues
+  name neither a script nor its test does not take that script's
+  known-limits issue, even where it changes the script: its lines are
+  worked when `local-review.md`'s *The rounds* says.
 - **Where a pull request is already open for an issue**, this skill
   opens no competing branch: that pull request is `/btclib-pr`'s.
 
