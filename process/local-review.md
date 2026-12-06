@@ -131,8 +131,10 @@ branch, or a text to be posted.
   other source file stays an issue of its own. A test's finding goes to
   the issue of the script it tests. A script has one known-limits issue,
   titled with the script's path from its tree's root, then
-  `: known limits`. This prints its number, and nothing where none is
-  open:
+  `: known limits`, and opened by an owner, a member or a collaborator
+  of the repository: an issue of that title by anyone else is not it.
+  This prints its number, nothing where none is open, and exits non-zero
+  where a read failed:
 
   ```shell
   repo=<owner>/<repo>
@@ -140,9 +142,13 @@ branch, or a text to be posted.
   ```
 
   ```shell
+  (set -o pipefail
   export t="${script:?}: known limits" &&
-    gh issue list --repo "${repo:?}" --state open --limit 1000 \
-      --json number,title --jq '.[] | select(.title == env.t) | .number'
+    gh api --paginate "repos/${repo:?}/issues?state=open&per_page=100" |
+    jq -rs '.[][] | select((.pull_request | not)
+        and .title == env.t
+        and (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))
+      | .number')
   ```
 
   The body the verdict carries is the line, which names the branch the
