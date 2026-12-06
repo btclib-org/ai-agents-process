@@ -200,8 +200,13 @@
 #   prune that fails exits 1 and releases the lock, and a cache whose path
 #   is a dangling link is refused while the other is pruned; of two runs
 #   that read a time long past, one that stops before its claim until the
-#   other has pruned prunes nothing; `caches` with a directory or an
-#   unknown option exits 2 with the usage;
+#   other has pruned prunes nothing; a relative PRE_COMMIT_HOME is read
+#   from the caller's directory, and the gc is given it resolved; a
+#   directory at the time of the last prune is refused, with exit 1, by
+#   --check and the run, which prune nothing and write no time; one made
+#   while the run stops before its claim is refused under the lock, and
+#   nothing is pruned; `caches` with a directory or an unknown option
+#   exits 2 with the usage;
 # - after the cases, no repository holds a stale worktree entry;
 # - under an interactive zsh, where present, the two lines of
 #   process/every-role.md's *Debris goes when its work ends*, with a path
@@ -1823,6 +1828,15 @@ caches_cases() {
     esac
   done
 
+  # a relative PRE_COMMIT_HOME is read from the caller's directory, $cb,
+  # not from /, where the gc runs: the gc empties $cb/pch's file
+  stale
+  dd if=/dev/zero of="$cb/pch/dangling" bs=1024 count=2048 2> /dev/null
+  pch=pch
+  crun
+  pch=''
+  expect 'caches relative' 0 "pruned: $cb/pch, 2 MB freed"
+
   stale
   mv "$h/.cache/pre-commit" "$cb/pre-commit"
   : > "$cb/log"
@@ -1874,6 +1888,52 @@ caches_cases() {
     [ "$(grep -c 'uv cache prune$' "$cb/log")" = 1 ]; } ||
     fail "caches interleaved: it ran $(cat "$cb/log")"
   unlocked 'caches interleaved'
+
+  # a directory at the time of the last prune, into which mv would move
+  # the time: the run and --check refuse, and write and run nothing
+  stale
+  dn=$cb/root/sweep-caches.done
+  rm "$dn"
+  mkdir "$dn"
+  for x in --check ''; do
+    : > "$cb/log"
+    # shellcheck disable=SC2086
+    crun $x
+    expect "caches directory done $x" 1 "refused: $dn is a directory"
+    [ ! -s "$cb/log" ] ||
+      fail "caches directory done $x: it ran $(cat "$cb/log")"
+    [ "$(cat "$cb/root/sweep-caches.last")" = 1 ] ||
+      fail "caches directory done $x: the claim was written"
+    [ -z "$(ls -A "$dn")" ] ||
+      fail "caches directory done $x: the directory holds $(ls -A "$dn")"
+  done
+  unlocked 'caches directory done'
+
+  # the same directory, made while the run stops in `uv cache dir`, after
+  # the first check: under the lock, the run refuses to write its time
+  # there, and prunes nothing
+  rmdir "$dn"
+  stale
+  : > "$cb/log"
+  (cgo=$cb/go-dir; crun; printf '%s\n%s\n' "$rc" "$out" > "$cb/c-out") &
+  bpid=$!
+  i=0
+  while [ ! -e "$cb/go-dir.waiting" ] && [ "$i" -lt 60 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  rm "$dn"
+  mkdir "$dn"
+  : > "$cb/go-dir"
+  wait "$bpid"
+  rc=$(sed -n 1p "$cb/c-out") out=$(sed 1d "$cb/c-out")
+  expect 'caches directory made' 1 "refused: cannot write $dn"
+  [ "$(cat "$cb/log")" = '/ | unlocked | uv cache dir' ] ||
+    fail "caches directory made: it ran $(cat "$cb/log")"
+  [ -z "$(ls -A "$dn")" ] ||
+    fail "caches directory made: the directory holds $(ls -A "$dn")"
+  unlocked 'caches directory made'
+  rmdir "$dn"
 
   crun "$sp/never"
   expect 'caches directory' 2 'usage: sh sweep.sh work'

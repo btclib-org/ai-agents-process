@@ -122,27 +122,32 @@
 # once it has written its time in the second, leaves the caches unpruned
 # until the next day. pre-commit's cache is $PRE_COMMIT_HOME, or else
 # pre-commit under $XDG_CACHE_HOME, or else under ~/.cache, as pre-commit
-# reads it; uv's is what `uv cache dir` prints. Each command runs from /,
-# where no project's configuration names another cache, only where its cache
-# exists, and under `timeout -k 60 1800` where timeout is installed. The
-# script prints what each cache freed, as du reads it before and after. With
-# --check it prints, where a run would prune, each cache and its size; it
-# prunes nothing and writes nothing. It refuses where <root> is not a
-# directory the caller owns, uv names no cache, or a cache's path holds
+# reads it, except that a relative path is read from the caller's directory,
+# and the gc is given that path resolved; uv's is what `uv cache dir`
+# prints. Each command runs from /, where no project's configuration names
+# another cache, only where its cache exists, and under `timeout -k 60 1800`
+# where timeout is installed. The script prints what each cache freed, as du
+# reads it before and after. With --check it prints, where a run would
+# prune, each cache and its size; it prunes nothing and writes nothing. It
+# refuses where <root> is not a directory the caller owns, either file in
+# <root> is a directory, uv names no cache, or a cache's path holds
 # something that does not resolve to a directory.
 #
 # It prunes holding every slot of the gate lock, which it takes with
-# scripts/gate-lock.sh's gate_take_all, as a load generator does, so that
-# no gate runs meanwhile. It takes them whatever the disk holds, since
-# the prune frees it. The lock holds back no uv or pre-commit run
-# outside a gate, such as the hooks that writing.md's *The hooks run on
-# the changed files* runs outside the lock. How `uv cache prune` waits for
-# another uv process is in writing.md's *Look at the free disk*.
-# `pre-commit gc` removes the hook environments that no configuration it
-# has recorded, and that still exists, names. A `pre-commit run` records
-# its configuration as it starts and takes no lock while its hooks run,
-# so the first run of a configuration, started while gc runs, can lose an
-# environment that only configurations since removed named.
+# scripts/gate-lock.sh's gate_take_all, as a load generator does, so that no
+# gate runs meanwhile. It takes them whatever the disk holds, since the
+# prune frees it. Runs on one <root> whose GATE_LOCK_DIR differ take
+# different locks, so each may prune within the same day, and the gates of
+# the other lock run while it prunes; writing.md's caller leaves
+# GATE_LOCK_DIR unset. The lock holds back no uv or pre-commit run outside a
+# gate, such as the hooks that writing.md's *The hooks run on the changed
+# files* runs outside the lock. How `uv cache prune` waits for another uv
+# process is in writing.md's *Look at the free disk*. `pre-commit gc`
+# removes the hook environments that no configuration it has recorded, and
+# that still exists, names. A `pre-commit run` records its configuration as
+# it starts and takes no lock while its hooks run, so the first run of a
+# configuration, started while gc runs, can lose an environment that only
+# configurations since removed named.
 #
 # Exit 0 where each directory named was removed, or would be under
 # --check, or does not exist, and where `caches` pruned each cache that
@@ -266,8 +271,12 @@ recent() {
   [ "$((now - last))" -ge 0 ] && [ "$((now - last))" -lt 86400 ]
 }
 
-# mark <file>: $now, written aside and renamed into <file>
-mark() { printf '%s\n' "$now" > "$1.$$" && mv -f "$1.$$" "$1"; }
+# mark <file>: $now, written aside and renamed into <file>; fails where
+# <file> is a directory, into which mv would move it
+mark() {
+  [ ! -d "$1" ] || return 1
+  printf '%s\n' "$now" > "$1.$$" && mv -f "$1.$$" "$1"
+}
 
 # caches: the `caches` mode, as the header says
 caches() {
@@ -277,6 +286,12 @@ caches() {
     return 1
   fi
   stamp=$rroot/sweep-caches.last done_=$rroot/sweep-caches.done
+  for f in "$stamp" "$done_"; do
+    if [ -d "$f" ]; then
+      printf 'refused: %s is a directory\n' "$f" >&2
+      return 1
+    fi
+  done
   now=$(date +%s)
   if recent "$stamp" || recent "$done_"; then
     echo 'not due: the caches were pruned less than a day ago'
@@ -319,8 +334,14 @@ caches() {
       return 1
     fi
   fi
-  prune "${PRE_COMMIT_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/pre-commit}" \
-    uvx pre-commit gc
+  pch=${PRE_COMMIT_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/pre-commit}
+  # pre-commit reads a relative path from the directory it runs in, /:
+  # the gc is given the one resolved here, which prune measures
+  if pcr=$(real "$pch"); then
+    PRE_COMMIT_HOME=$pcr
+    export PRE_COMMIT_HOME
+  fi
+  prune "$pch" uvx pre-commit gc
   prune "$uc" uv cache prune
   [ -n "$check" ] || gate_release_all > /dev/null
   return "$rc"
