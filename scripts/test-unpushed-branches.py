@@ -18,7 +18,8 @@ answers the pull requests the test gives each repository and branch, as
 `gh` does: the open ones alone unless asked for every state, and no more
 than its `--limit`, 30 where none is given. Each run's working directory
 is an empty one, which must stay empty, and no run prints the credential
-a URL of origin carries.
+a URL of origin carries, nor git's hint on a graft file, which the
+fetches that fail would relay.
 
 The cases, on one clone unless they say otherwise. Not listed:
 
@@ -358,6 +359,8 @@ def expect(
         fail(f"{label}: no {err!r} in {stderr!r}")
     if MARK in "".join(out) + stderr:
         fail(f"{label}: a credential of origin's URL was printed: {out} {stderr}")
+    if "grafts" in stderr:
+        fail(f"{label}: git's hint on a graft file was printed: {stderr}")
 
 
 def ls_remote(fx: Fixture, repo: Path, extra: dict[str, str]) -> str:

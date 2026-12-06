@@ -32,10 +32,11 @@ alone:
   or an scp-like address, with a user or without.
 
 No git call fetches a missing object on demand (`GIT_NO_LAZY_FETCH`),
-which a partial clone would do one object at a time, or reads a replace
-ref or a graft (`GIT_NO_REPLACE_OBJECTS`, and `GIT_GRAFT_FILE` naming an
-empty file), which could make origin's history reach a commit it does
-not hold. No git call runs a hook of the checkout
+which a partial clone would do one object at a time. None reads a
+replace ref or a graft, which could make origin's history reach a commit
+it does not hold: `GIT_NO_REPLACE_OBJECTS` is set, and `GIT_GRAFT_FILE`
+names a file that cannot exist, which git skips without the hint it
+prints on opening one. No git call runs a hook of the checkout
 (`core.hooksPath=/dev/null`).
 
 Its own lines name no URL, which can carry a credential. In what it
@@ -114,7 +115,7 @@ ENV.update(
     GIT_TERMINAL_PROMPT="0",
     GIT_NO_LAZY_FETCH="1",
     GIT_NO_REPLACE_OBJECTS="1",
-    GIT_GRAFT_FILE=os.devnull,
+    GIT_GRAFT_FILE="/dev/null/no-grafts",
 )
 # objects alone: an empty --refmap updates no remote-tracking ref
 FETCH = (
