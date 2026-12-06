@@ -162,12 +162,12 @@ branch, or a text to be posted.
   not that branch's to work, and a known-limits issue the branch filed
   from its own rounds is not taken with it. The orchestrator still adds
   the line as above, to the script's open known-limits issue, even where
-  the branch takes that issue, and then reads that issue's state: where
-  it has closed, the line is added as above again. Where the branch
-  closes the issue it takes, each line on it the branch did not answer,
-  from its own rounds or added by another branch meanwhile, is added
-  again as above once the branch lands, as `/btclib-pr`'s *Check what
-  landed* says.
+  the branch takes that issue, and then runs the lookup again: where it
+  no longer prints that issue's number, the line is added as above
+  again. Where the branch closes the issue it takes, each line on it the
+  branch did not answer, from its own rounds or added by another branch
+  meanwhile, is added again as above once the branch lands, as
+  `/btclib-pr`'s *Check what landed* says.
 - **From the third round on the forge, a finding the bullet above would
   file is filed, not fixed, and of the rest only a defect, a false
   sentence or a crash on a reachable shape is fixed on the branch.** A

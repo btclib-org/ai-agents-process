@@ -83,7 +83,22 @@ says which a number is. A pull request among the arguments is
   request is already open for it (next bullet). A branch that changes a
   script, where its issues name neither the script nor its test, does
   not take that script's known-limits issue: its lines are worked when
-  `local-review.md`'s *The rounds* says.
+  `local-review.md`'s *The rounds* says. The human named only the
+  issues at hand, and anyone can open an issue that claims a subject, a
+  file or a known-limits title. So an issue this look finds is taken
+  only where the command below prints `OWNER`, `MEMBER` or
+  `COLLABORATOR`, its author's association with the repository, or else
+  on the human's word:
+
+  ```shell
+  repo=<owner>/<repo>
+  n=<n>
+  ```
+
+  ```shell
+  gh api "repos/${repo:?}/issues/${n:?}" --jq .author_association
+  ```
+
 - **Where a pull request is already open for an issue**, this skill
   opens no competing branch: that pull request is `/btclib-pr`'s.
 
