@@ -80,10 +80,10 @@ says which a number is. A pull request among the arguments is
   section says. For each script the issues name, or the test of one,
   look up the script's known-limits issue with the command of
   `local-review.md`'s *The rounds*, and take it with them, unless a pull
-  request is already open for it (next bullet). A branch whose issues
-  name neither a script nor its test does not take that script's
-  known-limits issue, even where it changes the script: its lines are
-  worked when `local-review.md`'s *The rounds* says.
+  request is already open for it (next bullet). A branch that changes a
+  script, where its issues name neither the script nor its test, does
+  not take that script's known-limits issue: its lines are worked when
+  `local-review.md`'s *The rounds* says.
 - **Where a pull request is already open for an issue**, this skill
   opens no competing branch: that pull request is `/btclib-pr`'s.
 

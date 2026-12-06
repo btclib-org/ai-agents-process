@@ -156,17 +156,18 @@ branch, or a text to be posted.
   A line is worked once its shape is reachable, as defined above, or
   when the script is next changed for another reason, by a branch that
   takes the issue as `/btclib-iss`'s *Several issues, several pull
-  requests* says; only that branch reaches a mutant's shape, so its
-  line waits for it.
+  requests* says. A mutant's line waits for that branch.
 
   A line filed from the rounds of a branch that changes the script is
   not that branch's to work, and a known-limits issue the branch filed
   from its own rounds is not taken with it. The orchestrator still adds
   the line as above, to the script's open known-limits issue, even where
-  the branch takes that issue. Where the branch closes the issue it
-  takes, each line on it the branch did not answer, from its own rounds
-  or added by another branch meanwhile, is added again as above once the
-  branch lands, as `/btclib-pr`'s *Check what landed* says.
+  the branch takes that issue, and then reads that issue's state: where
+  it has closed, the line is added as above again. Where the branch
+  closes the issue it takes, each line on it the branch did not answer,
+  from its own rounds or added by another branch meanwhile, is added
+  again as above once the branch lands, as `/btclib-pr`'s *Check what
+  landed* says.
 - **From the third round on the forge, a finding the bullet above would
   file is filed, not fixed, and of the rest only a defect, a false
   sentence or a crash on a reachable shape is fixed on the branch.** A
