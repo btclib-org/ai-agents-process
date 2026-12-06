@@ -1,11 +1,14 @@
 # shellcheck shell=sh
-# Removes the directories of pieces of work that have ended.
-# process/every-role.md's *Debris goes when its work ends* says when the
-# orchestrator runs it. POSIX sh, with `test -ef`, which dash, bash and zsh
-# have: two names are the same directory where the file system says so,
-# whatever their letter case or Unicode form. Run it as:
+# Removes the directories of pieces of work that have ended, and prunes
+# the caches every session shares. process/every-role.md's *Debris goes
+# when its work ends* says when the orchestrator runs `work`, and
+# process/writing.md's *Look at the free disk* when it runs `caches`.
+# POSIX sh, with `test -ef`, which dash, bash and zsh have: two names are
+# the same directory where the file system says so, whatever their letter
+# case or Unicode form. Run it as:
 #
 #   sh "${PROCESS:?}/scripts/sweep.sh" work [--check] [--] <work>...
+#   sh "${PROCESS:?}/scripts/sweep.sh" caches [--check]
 #
 # `work` removes each <work> directory named. With --check it runs every
 # check, prints what it would remove, and writes nothing in what it
@@ -65,12 +68,13 @@
 # outside <work>; that directory is worktrees/<id> of a repository
 # outside, as its commondir file says, and its gitdir file names that
 # .git back. Every other .git, and every directory holding a HEAD beside
-# objects and refs or beside commondir, is a repository the script
-# cannot tell is the session's: it refuses the directory, names that
-# repository, and runs no git at all. HEAD, objects, refs and commondir
-# are tested through the file system, so that they fold as they fold for
-# git. A HEAD with neither beside it is not one git opens, and is passed
-# over.
+# objects, refs or commondir, is a repository the script cannot tell is
+# the session's: it refuses the directory, names that repository, and
+# runs no git at all. A HEAD beside objects alone is one git does not
+# open, as a bare repository whose refs are packed and whose empty refs
+# directory is gone, and its commits are still there. HEAD, objects, refs
+# and commondir are tested through the file system, so that they fold as
+# they fold for git. A HEAD with none of them beside it is passed over.
 #
 # Nothing is removed before every check of the directory has passed. Then
 # the script makes the directory <work>/.sweep-unfinished with mkdir,
@@ -105,30 +109,73 @@
 # passed every check. A worktree whose .git file is gone is not found, and
 # its repository keeps an entry for it, which `git worktree prune` clears.
 #
+# `caches` prunes pre-commit's cache with `uvx pre-commit gc`, then uv's
+# with `uv cache prune`, once a day: it prunes nothing where
+# <root>/sweep-caches.last, the time of the last claim, or
+# <root>/sweep-caches.done, that of the last prune, names a time less than a
+# day ago, and --check answers as a run does. Before it takes the lock, a
+# run writes its time in the first, so that a run that starts meanwhile
+# prunes nothing. Once it holds the lock, which one run holds at a time, it
+# reads the second again, and prunes only where that still names no time
+# less than a day ago, writing its own time there first: of runs that read
+# the first file at once, one prunes. A run whose prune fails, or that dies
+# once it has written its time in the second, leaves the caches unpruned
+# until the next day. pre-commit's cache is $PRE_COMMIT_HOME, or else
+# pre-commit under $XDG_CACHE_HOME, or else under ~/.cache, as pre-commit
+# reads it; uv's is what `uv cache dir` prints. Each command runs from /,
+# where no project's configuration names another cache, only where its cache
+# exists, and under `timeout -k 60 1800` where timeout is installed. The
+# script prints what each cache freed, as du reads it before and after. With
+# --check it prints, where a run would prune, each cache and its size; it
+# prunes nothing and writes nothing. It refuses where <root> is not a
+# directory the caller owns, uv names no cache, or a cache's path holds
+# something that does not resolve to a directory.
+#
+# It prunes holding every slot of the gate lock, which it takes with
+# scripts/gate-lock.sh's gate_take_all, as a load generator does, so that
+# no gate runs meanwhile. It takes them whatever the disk holds, since
+# the prune frees it. The lock holds back no uv or pre-commit run
+# outside a gate, such as the hooks that writing.md's *The hooks run on
+# the changed files* runs outside the lock. How `uv cache prune` waits for
+# another uv process is in writing.md's *Look at the free disk*.
+# `pre-commit gc` removes the hook environments that no configuration it
+# has recorded, and that still exists, names. A `pre-commit run` records
+# its configuration as it starts and takes no lock while its hooks run,
+# so the first run of a configuration, started while gc runs, can lose an
+# environment that only configurations since removed named.
+#
 # Exit 0 where each directory named was removed, or would be under
-# --check, or does not exist; 1 where any was refused; 2, after the usage,
-# on any other invocation, an unknown mode or option included.
+# --check, or does not exist, and where `caches` pruned each cache that
+# exists, or would, or was not due; 1 where any directory was refused, or
+# `caches` refused, could not take the lock, or a prune failed; 2, after
+# the usage, on any other invocation, an unknown mode or option included.
 #
 # shellcheck disable=SC3013
 
 usage() {
   echo 'usage: sh sweep.sh work [--check] [--] <work>...' >&2
+  echo '       sh sweep.sh caches [--check]' >&2
   exit 2
 }
 
-case ${1-} in
-  work) shift ;;
+mode=${1-}
+case $mode in
+  work | caches) shift ;;
   *) usage ;;
 esac
 check=
 case ${1-} in
   --check) check=1; shift ;;
 esac
-case ${1-} in
-  --) shift ;;
-  -*) usage ;;
-esac
-[ $# -gt 0 ] || usage
+if [ "$mode" = caches ]; then
+  [ $# -eq 0 ] || usage
+else
+  case ${1-} in
+    --) shift ;;
+    -*) usage ;;
+  esac
+  [ $# -gt 0 ] || usage
+fi
 
 # the caller's git variables would point every call below at one
 # repository; GIT_OPTIONAL_LOCKS=0 keeps git status from writing the index
@@ -165,6 +212,125 @@ if ! rroot=$(real "$root") ||
   [ -z "$(find "$rroot" -prune -user "$(id -u)")" ]; then
   rroot=
 fi
+
+# size <dir>: its size in MB, as du reads it, in $mb; ? where du prints none
+size() {
+  mb=$(du -sk -- "$1" 2> /dev/null | awk 'END { if (NR) print int($1 / 1024) }')
+  [ -n "$mb" ] || mb='?'
+}
+
+# prune <cache> <command>...: the command, run from / where the cache
+# exists, and what it freed
+prune() {
+  pc=$1
+  shift
+  if ! pd=$(real "$pc"); then
+    if there "$pc"; then
+      printf 'refused: %s: cannot be resolved\n' "$pc" >&2
+      rc=1
+    else
+      printf 'absent: %s\n' "$pc"
+    fi
+    return
+  fi
+  size "$pd"
+  if [ -n "$check" ]; then
+    printf 'would prune: %s, %s MB\n' "$pd" "$mb"
+    return
+  fi
+  was=$mb pr=0
+  # shellcheck disable=SC2086
+  (cd / && $t "$@") || pr=$?
+  if [ "$pr" -ne 0 ]; then
+    printf 'refused: %s: %s exits %s\n' "$pd" "$*" "$pr" >&2
+    rc=1
+    return
+  fi
+  size "$pd"
+  case $was$mb in
+    *'?'*) printf 'pruned: %s\n' "$pd" ;;
+    *) printf 'pruned: %s, %s MB freed\n' "$pd" "$((was - mb))" ;;
+  esac
+}
+
+# recent <file>: whether the first word of <file> is a time less than a
+# day before $now; an empty one, one that is not digits, one too long to
+# subtract, and one in the future are not
+recent() {
+  line=
+  [ ! -f "$1" ] || line "$1"
+  last=${line%% *}
+  case $last in
+    '' | *[!0-9]* | 0?* | ???????????*) return 1 ;;
+  esac
+  [ "$((now - last))" -ge 0 ] && [ "$((now - last))" -lt 86400 ]
+}
+
+# mark <file>: $now, written aside and renamed into <file>
+mark() { printf '%s\n' "$now" > "$1.$$" && mv -f "$1.$$" "$1"; }
+
+# caches: the `caches` mode, as the header says
+caches() {
+  rc=0
+  if [ -z "$rroot" ]; then
+    printf 'refused: %s is not a directory the caller owns\n' "$root" >&2
+    return 1
+  fi
+  stamp=$rroot/sweep-caches.last done_=$rroot/sweep-caches.done
+  now=$(date +%s)
+  if recent "$stamp" || recent "$done_"; then
+    echo 'not due: the caches were pruned less than a day ago'
+    return 0
+  fi
+  if ! uc=$(cd / && uv cache dir 2> /dev/null) || [ -z "$uc" ]; then
+    echo 'refused: uv names no cache' >&2
+    return 1
+  fi
+  t=
+  ! command -v timeout > /dev/null || t='timeout -k 60 1800'
+  if [ -z "$check" ]; then
+    if ! mark "$stamp"; then
+      printf 'refused: cannot write %s\n' "$stamp" >&2
+      return 1
+    fi
+    # the prune frees the disk, so it waits for no free disk: the lock,
+    # the copy beside this script, keeps a value already set. The linter
+    # follows neither the source nor the use
+    # shellcheck disable=SC2034
+    GATE_LOCK_DISK=0
+    # shellcheck disable=SC1091
+    . "$(dirname -- "$0")/gate-lock.sh"
+    if ! gate_take_all caches; then
+      echo 'refused: the gate lock cannot be taken' >&2
+      return 1
+    fi
+    # decided under the lock, which one run holds at a time, from a file
+    # that only a run holding it writes, at the time the lock is taken:
+    # one read earlier would put a time written meanwhile in the future
+    now=$(date +%s)
+    if recent "$done_"; then
+      gate_release_all > /dev/null
+      echo 'not due: another run of caches pruned less than a day ago'
+      return 0
+    fi
+    if ! mark "$done_"; then
+      gate_release_all > /dev/null
+      printf 'refused: cannot write %s\n' "$done_" >&2
+      return 1
+    fi
+  fi
+  prune "${PRE_COMMIT_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/pre-commit}" \
+    uvx pre-commit gc
+  prune "$uc" uv cache prune
+  [ -n "$check" ] || gate_release_all > /dev/null
+  return "$rc"
+}
+
+if [ "$mode" = caches ]; then
+  caches
+  exit
+fi
+
 here=$(env pwd -P)
 # a template under $TMPDIR: macOS's mktemp given none, and no -p, ignores it
 list=$(mktemp "${TMPDIR:-/tmp}/sweep.XXXXXX") || exit 2
@@ -487,7 +653,7 @@ scan() {
   # folds their names as it folds them for git
   while IFS= read -r d <&3; do
     if there "$d/HEAD" &&
-      { { there "$d/objects" && there "$d/refs"; } || there "$d/commondir"; }
+      { there "$d/objects" || there "$d/refs" || there "$d/commondir"; }
     then
       foreign "$d" "a git directory's layout"
     fi

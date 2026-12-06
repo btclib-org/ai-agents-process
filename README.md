@@ -78,9 +78,11 @@ The process the btclib-org maintainers follow with the coding agents
   and then on its commit, run by the `test-gate-blocks` hook;
 - `scripts/sweep.sh` — the script that removes the directory of a piece
   of work, which `process/every-role.md`'s *Debris goes when its work
-  ends* runs;
+  ends* runs, and prunes the caches every session shares, which
+  `process/writing.md`'s *Look at the free disk* runs;
 - `scripts/test-sweep.sh` — the fixture directories `sweep.sh` must
-  remove and must refuse, run by the `test-sweep` hook;
+  remove and must refuse, and the fixture caches it must prune, run by
+  the `test-sweep` hook;
 - `scripts/unpushed-branches.py` — the script that lists the local
   branches of a checkout whose head no ref of origin reaches, and
   deletes none, which `process/every-role.md`'s *Debris goes when its

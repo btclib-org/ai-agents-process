@@ -73,20 +73,24 @@
 #   session's is refused, left as it was, and no git runs, under --check
 #   or in the run: a clone, a .git deeper than <work>/<e>, a clone inside
 #   an ignored directory of a worktree, a submodule's .git file there, a
-#   bare repository, one whose HEAD is a symbolic link, a HEAD beside a
-#   commondir file, a clone whose .git file names a git directory inside
-#   the directory or one outside that is no worktrees entry, a worktree's
-#   .git that is a symbolic link, a .git whose gitdir does not resolve,
-#   one whose git directory's commondir names another repository, a
-#   worktree moved by hand, which its repository does not name, a work
-#   directory that is itself a worktree, and one whose top holds an empty
-#   .git, or a HEAD beside objects and refs; so are a .git file with a
-#   second hard link and a .git that is a FIFO; where the file system
-#   ignores letter case, so are a clone in a worktree whose .git and HEAD
-#   are spelled .GIT and Head, a gitlink's .GIT file naming a git
-#   directory whose HEAD is spelled head, and a bare repository whose
-#   HEAD is spelled Head, and a file system that keeps case skips them
-#   and says so;
+#   bare repository, one whose HEAD is a symbolic link, one beside its
+#   linked worktree whose .git file is gone, keeping a commit only that
+#   worktree's HEAD holds and another only its refs/worktree/keep holds,
+#   one whose refs are packed and whose empty refs directory is gone,
+#   keeping a commit origin lacks, a HEAD beside a refs directory alone, a
+#   HEAD beside a commondir file, a clone whose .git file names a git
+#   directory inside the directory or one outside that is no worktrees
+#   entry, a worktree's .git that is a symbolic link, a .git whose gitdir
+#   does not resolve, one whose git directory's commondir names another
+#   repository, a worktree moved by hand, which its repository does not
+#   name, a work directory that is itself a worktree, and one whose top
+#   holds an empty .git, or a HEAD beside objects and refs; so are a .git
+#   file with a second hard link and a .git that is a FIFO; where the file
+#   system ignores letter case, so are a clone in a worktree whose .git
+#   and HEAD are spelled .GIT and Head, a gitlink's .GIT file naming a git
+#   directory whose HEAD is spelled head, and a bare repository whose HEAD
+#   is spelled Head, and a file system that keeps case skips them and says
+#   so;
 # - a directory holding a lone file named HEAD, notes alone, or a
 #   reviewer's directory without a repository is removed, and no git
 #   runs; one holding two worktrees is removed with both;
@@ -179,6 +183,25 @@
 #   removed and that repository is left as it was;
 # - an unknown mode, an unknown option and no directory exit 2 with the
 #   usage;
+# - `caches`, in a home of the test's own, with stand-ins for uv and uvx
+#   that log each call and empty a file of their cache, and a lock
+#   directory of the test's own whose disk threshold no machine meets:
+#   --check prints both caches and their sizes, and writes nothing, in the
+#   home, the root or the lock; the run prunes pre-commit's cache, then
+#   uv's, each from / and holding every slot of the lock, prints what each
+#   freed, releases the lock, writes its time in the root, and leaves the
+#   rest of the home as it was, a clone holding an unpushed commit and an
+#   untracked file included; a second run, and --check, are not due and
+#   run nothing, and so are they where only the time of the last prune is
+#   less than a day old; a time just under a day old is not due, and one
+#   just over a day old, one in the future and one with a leading zero are
+#   due; PRE_COMMIT_HOME, or else XDG_CACHE_HOME, names pre-commit's
+#   cache; with a time long past, a cache that is absent is not pruned, a
+#   prune that fails exits 1 and releases the lock, and a cache whose path
+#   is a dangling link is refused while the other is pruned; of two runs
+#   that read a time long past, one that stops before its claim until the
+#   other has pruned prunes nothing; `caches` with a directory or an
+#   unknown option exits 2 with the usage;
 # - after the cases, no repository holds a stale worktree entry;
 # - under an interactive zsh, where present, the two lines of
 #   process/every-role.md's *Debris goes when its work ends*, with a path
@@ -336,6 +359,43 @@ case $* in
 esac
 EOF
 chmod +x "$tmp/git-shim/git" "$tmp/id-shim/id"
+# The stand-in for uv and uvx: it logs each call to $CACHELOG, with its
+# working directory and whether every slot of the lock is held, and a
+# prune empties the file its cache holds and exits $PRUNE_EXIT; where
+# $CACHE_GO is set, `uv cache dir` makes $CACHE_GO.waiting and waits for
+# $CACHE_GO, for two minutes at most
+mkdir "$tmp/cache-shim"
+cat > "$tmp/cache-shim/uv" << 'EOF'
+#!/bin/sh
+held=locked
+for s in gate.generator gate.lock gate.lock.2; do
+  [ -f "$GATE_LOCK_DIR/$s/owner" ] || held=unlocked
+done
+printf '%s | %s | %s %s\n' "$PWD" "$held" "${0##*/}" "$*" >> "$CACHELOG"
+case "${0##*/} $*" in
+  'uv cache dir')
+    if [ -n "${CACHE_GO:-}" ]; then
+      : > "$CACHE_GO.waiting"
+      i=0
+      while [ ! -e "$CACHE_GO" ] && [ "$i" -lt 120 ]; do
+        sleep 1
+        i=$((i + 1))
+      done
+    fi
+    printf '%s\n' "$UV_CACHE_DIR"
+    exit 0
+    ;;
+  'uv cache prune') : > "$UV_CACHE_DIR/dangling" ;;
+  'uvx pre-commit gc')
+    p=${PRE_COMMIT_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/pre-commit}/dangling
+    [ ! -f "$p" ] || : > "$p"
+    ;;
+  *) exit 9 ;;
+esac
+exit "${PRUNE_EXIT:-0}"
+EOF
+chmod +x "$tmp/cache-shim/uv"
+cp "$tmp/cache-shim/uv" "$tmp/cache-shim/uvx"
 
 fail() {
   printf 'FAIL (%s): %s\n' "$sh" "$*"
@@ -841,6 +901,42 @@ b"
   ln -s refs/heads/main "$sp/f-bare-link/b.git/HEAD"
   foreign 'bare, linked HEAD' "$sp/f-bare-link" \
     "$sp/f-bare-link/b.git: a git directory's layout"
+  # a bare repository beside its linked worktree, whose .git file is gone,
+  # detached at a commit only that worktree's HEAD holds, and holding
+  # another that only its refs/worktree/keep holds
+  b=$sp/f-bare-wt/b.git
+  git clone -q --bare "$o" "$b"
+  git -C "$b" worktree add -q --detach "$sp/f-bare-wt/wt" main 2> /dev/null ||
+    fail 'bare worktree: no worktree'
+  newcommit "$sp/f-bare-wt/wt" 'bare worktree keep'
+  keep=$c
+  git -C "$sp/f-bare-wt/wt" update-ref refs/worktree/keep "$keep"
+  commit "$sp/f-bare-wt/wt" 'bare worktree'
+  rm "$sp/f-bare-wt/wt/.git"
+  foreign 'bare worktree' "$sp/f-bare-wt" "$b: a git directory's layout"
+  [ "$(cat "$b/worktrees/wt/HEAD")" = "$c" ] ||
+    fail "bare worktree: the HEAD that holds $c is gone"
+  [ "$(cat "$b/worktrees/wt/refs/worktree/keep")" = "$keep" ] ||
+    fail "bare worktree: refs/worktree/keep, which holds $keep, is gone"
+  # a HEAD beside a refs directory alone
+  mkdir -p "$sp/f-refs/g/refs"
+  echo 'ref: refs/heads/main' > "$sp/f-refs/g/HEAD"
+  foreign 'HEAD beside refs' "$sp/f-refs" \
+    "$sp/f-refs/g: a git directory's layout"
+  # a bare repository whose refs are packed and whose empty refs directory
+  # is gone, which git does not open, holding a tip origin lacks
+  b=$sp/f-packed/b.git
+  git clone -q --bare "$o" "$b"
+  c=$(git -C "$b" commit-tree -p main -m packed "$t" < /dev/null)
+  { git -C "$b" update-ref refs/heads/side "$c" &&
+    git -C "$b" pack-refs --all &&
+    rmdir "$b/refs/heads" "$b/refs/tags" "$b/refs"; } ||
+    fail 'packed: no repository without refs'
+  ! git -C "$b" rev-parse -q --git-dir > /dev/null 2>&1 ||
+    fail 'packed: git opens it'
+  foreign 'packed' "$sp/f-packed" "$b: a git directory's layout"
+  grep -q "^$c refs/heads/side$" "$b/packed-refs" ||
+    fail "packed: the tip $c is gone"
   mkdir -p "$sp/f-split/g"
   echo 'ref: refs/heads/main' > "$sp/f-split/g/HEAD"
   echo "$m/.git" > "$sp/f-split/g/commondir"
@@ -1580,10 +1676,217 @@ b"
   done
 }
 
+# snap <dir> [<find expression>...]: each path find prints below <dir>,
+# and the checksum of each file
+snap() {
+  sd=$1
+  shift
+  find "$sd" "$@" -print | sort | while IFS= read -r f; do
+    if [ -f "$f" ]; then
+      printf '%s %s\n' "$(cksum < "$f")" "$f"
+    else
+      printf '%s\n' "$f"
+    fi
+  done
+}
+
+# crun <argument>...: `caches`, run by $sh from $cb with the stand-in for
+# uv and uvx, the home $h, PRE_COMMIT_HOME $pch, XDG_CACHE_HOME $xch and
+# CACHE_GO $cgo, each empty unless a case sets it, the root $cb/root and
+# the lock $cb/lock, whose readings admit at once but for a disk no
+# machine has free, which the script does not wait for; a run that waits
+# for it anyway ends after five minutes, where timeout is installed
+crun() {
+  rc=0 ct=
+  ! command -v timeout > /dev/null || ct='timeout -k 10 300'
+  # shellcheck disable=SC2086
+  out=$(PRE_COMMIT_HOME=${pch-} XDG_CACHE_HOME=${xch-} CACHE_GO=${cgo-}
+    export PRE_COMMIT_HOME XDG_CACHE_HOME CACHE_GO
+    cd "$cb" && HOME=$h SWEEP_ROOT=$cb/root PATH=$tmp/cache-shim:$PATH \
+      UV_CACHE_DIR=$h/.cache/uv CACHELOG=$cb/log GATE_LOCK_DIR=$cb/lock \
+      GATE_LOCK_SLOTS=2 GATE_LOCK_POLL=1 GATE_LOCK_IDLE=0 GATE_LOCK_FREE=0 \
+      GATE_LOCK_DISK=999999999 GATE_LOCK_LOAD=1000000 GATE_LOCK_STAGGER=0 \
+      GATE_LOCK_SETTLE=0 $ct "$sh" "$script" caches "$@" 2>&1) || rc=$?
+}
+
+# stale: the times of the last claim and of the last prune, both long past
+stale() {
+  echo 1 > "$cb/root/sweep-caches.last"
+  echo 1 > "$cb/root/sweep-caches.done"
+}
+
+# unlocked <case>: no slot of the lock, and no gate.generator, is left
+unlocked() {
+  for s in gate.generator gate.lock gate.lock.2; do
+    [ ! -e "$cb/lock/$s" ] || fail "$1: $s is still held"
+  done
+}
+
+# caches_cases: the cases of `caches`, after those of cases(), whose
+# origin $o they clone
+caches_cases() {
+  cb=$tmp/caches-$sh h=$tmp/caches-$sh/home
+  mkdir -p "$h/.cache/uv" "$h/.cache/pre-commit" "$h/.cache/other" \
+    "$cb/root"
+  for d in uv pre-commit; do
+    dd if=/dev/zero of="$h/.cache/$d/dangling" bs=1024 count=2048 \
+      2> /dev/null
+  done
+  echo keep > "$h/.cache/other/f"
+  git clone -q "$o" "$h/work"
+  commit "$h/work" caches-unpushed
+  echo new > "$h/work/untracked.txt"
+  all=$(snap "$h")
+  set -- -path "$h/.cache/uv" -prune -o -path "$h/.cache/pre-commit" -prune -o
+  rest=$(snap "$h" "$@")
+
+  : > "$cb/log"
+  crun --check
+  expect 'caches check' 0 "would prune: $h/.cache/pre-commit, 2 MB"
+  expect 'caches check' 0 "would prune: $h/.cache/uv, 2 MB"
+  [ "$(snap "$h")" = "$all" ] || fail 'caches check: the home changed'
+  [ -z "$(ls -A "$cb/root")" ] ||
+    fail "caches check: the root holds $(ls -A "$cb/root")"
+  [ ! -e "$cb/lock" ] || fail 'caches check: it wrote the lock directory'
+  [ "$(cat "$cb/log")" = '/ | unlocked | uv cache dir' ] ||
+    fail "caches check: it ran $(cat "$cb/log")"
+
+  : > "$cb/log"
+  crun
+  expect caches 0 "pruned: $h/.cache/pre-commit, 2 MB freed"
+  expect caches 0 "pruned: $h/.cache/uv, 2 MB freed"
+  [ "$(cat "$cb/log")" = '/ | unlocked | uv cache dir
+/ | locked | uvx pre-commit gc
+/ | locked | uv cache prune' ] || fail "caches: it ran $(cat "$cb/log")"
+  [ "$(snap "$h" "$@")" = "$rest" ] || fail 'caches: the rest of the home changed'
+  [ "$(find "$cb/root" -mindepth 1 | sort | tr '\n' ' ')" = \
+    "$cb/root/sweep-caches.done $cb/root/sweep-caches.last " ] ||
+    fail "caches: the root holds $(ls -A "$cb/root")"
+  unlocked caches
+
+  : > "$cb/log"
+  for x in '' --check; do
+    # shellcheck disable=SC2086
+    crun $x
+    expect "caches not due $x" 0 'not due: the caches were pruned less than'
+    [ ! -s "$cb/log" ] || fail "caches not due $x: it ran $(cat "$cb/log")"
+  done
+
+  # a claim 25 hours old beside a prune an hour old, as after a run that
+  # claimed long before it took the lock: --check, as the run, is not due
+  # and runs nothing
+  now=$(date +%s)
+  echo "$((now - 90000))" > "$cb/root/sweep-caches.last"
+  echo "$((now - 3600))" > "$cb/root/sweep-caches.done"
+  for x in --check ''; do
+    : > "$cb/log"
+    # shellcheck disable=SC2086
+    crun $x
+    expect "caches done $x" 0 'not due: the caches were pruned less than'
+    [ ! -s "$cb/log" ] || fail "caches done $x: it ran $(cat "$cb/log")"
+  done
+
+  # a time just under a day old is not due; one just over a day old, one
+  # in the future, and one with a leading zero, which the shells' arithmetic
+  # would refuse, are due
+  for x in -86390 -86410 3600 lead; do
+    now=$(date +%s)
+    case $x in
+      lead) echo '0999999999 1' > "$cb/root/sweep-caches.last" ;;
+      *) echo "$((now + x)) 1" > "$cb/root/sweep-caches.last" ;;
+    esac
+    echo 1 > "$cb/root/sweep-caches.done"
+    : > "$cb/log"
+    crun
+    if [ "$x" = -86390 ]; then
+      expect "caches time $x" 0 'not due: the caches were pruned less than'
+      [ ! -s "$cb/log" ] || fail "caches time $x: it ran $(cat "$cb/log")"
+    else
+      expect "caches time $x" 0 "pruned: $h/.cache/uv"
+      expect "caches time $x" 0 "pruned: $h/.cache/pre-commit"
+    fi
+  done
+
+  # PRE_COMMIT_HOME, or else XDG_CACHE_HOME, names pre-commit's cache
+  mkdir -p "$cb/pch" "$cb/xdg/pre-commit"
+  for x in pch xdg; do
+    stale
+    case $x in
+      pch) pch=$cb/pch xch=$cb/xdg want=$cb/pch ;;
+      xdg) pch='' xch=$cb/xdg want=$cb/xdg/pre-commit ;;
+    esac
+    crun
+    pch='' xch=''
+    expect "caches $x" 0 "pruned: $want, "
+    case $out in
+      *"$h/.cache/pre-commit"*) fail "caches $x: it named the home's cache" ;;
+    esac
+  done
+
+  stale
+  mv "$h/.cache/pre-commit" "$cb/pre-commit"
+  : > "$cb/log"
+  PRUNE_EXIT=2
+  export PRUNE_EXIT
+  crun
+  unset PRUNE_EXIT
+  expect 'caches fails' 1 "absent: $h/.cache/pre-commit"
+  expect 'caches fails' 1 "refused: $h/.cache/uv: uv cache prune exits 2"
+  [ "$(cat "$cb/log")" = '/ | unlocked | uv cache dir
+/ | locked | uv cache prune' ] || fail "caches fails: it ran $(cat "$cb/log")"
+  [ "$(cat "$cb/root/sweep-caches.last")" != 1 ] ||
+    fail 'caches fails: the time was not written'
+  unlocked 'caches fails'
+
+  stale
+  ln -s "$cb/nowhere" "$h/.cache/pre-commit"
+  : > "$cb/log"
+  crun
+  expect 'caches unresolved' 1 \
+    "refused: $h/.cache/pre-commit: cannot be resolved"
+  expect 'caches unresolved' 1 "pruned: $h/.cache/uv"
+  [ "$(cat "$cb/log")" = '/ | unlocked | uv cache dir
+/ | locked | uv cache prune' ] ||
+    fail "caches unresolved: it ran $(cat "$cb/log")"
+  unlocked 'caches unresolved'
+
+  # two runs read a time long past; B stops in `uv cache dir`, before
+  # its claim, until A has pruned, then claims and takes the lock: it
+  # prunes nothing
+  rm "$h/.cache/pre-commit"
+  mv "$cb/pre-commit" "$h/.cache/pre-commit"
+  stale
+  : > "$cb/log"
+  (cgo=$cb/go; crun; printf '%s\n%s\n' "$rc" "$out" > "$cb/b-out") &
+  bpid=$!
+  i=0
+  while [ ! -e "$cb/go.waiting" ] && [ "$i" -lt 60 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  crun
+  expect 'caches interleaved, A' 0 "pruned: $h/.cache/uv"
+  : > "$cb/go"
+  wait "$bpid"
+  rc=$(sed -n 1p "$cb/b-out") out=$(sed 1d "$cb/b-out")
+  expect 'caches interleaved, B' 0 'not due: another run of caches pruned'
+  { [ "$(grep -c 'uvx pre-commit gc$' "$cb/log")" = 1 ] &&
+    [ "$(grep -c 'uv cache prune$' "$cb/log")" = 1 ]; } ||
+    fail "caches interleaved: it ran $(cat "$cb/log")"
+  unlocked 'caches interleaved'
+
+  crun "$sp/never"
+  expect 'caches directory' 2 'usage: sh sweep.sh work'
+  expect 'caches directory' 2 'sh sweep.sh caches [--check]'
+  crun -x
+  expect 'caches option' 2 'sh sweep.sh caches [--check]'
+}
+
 shells=
 for sh in ${TEST_SWEEP_SHELLS:-sh dash bash}; do
   command -v "$sh" > /dev/null || continue
   cases
+  caches_cases
   shells="$shells $sh"
 done
 
