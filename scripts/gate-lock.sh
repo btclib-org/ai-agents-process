@@ -21,8 +21,9 @@
 #     gate_release
 #   }
 #
-# A load generator takes every slot with gate_take_all and releases them with
-# gate_release_all. One runs at a time.
+# A load generator, and the prune of scripts/sweep.sh's `caches` mode, take
+# every slot with gate_take_all and release them with gate_release_all. One
+# caller of gate_take_all runs at a time.
 #
 # gate_peak runs a program and records its peak memory and its wall time. It
 # takes no slot and admits nothing: it only records. Each gate in the block
@@ -77,31 +78,31 @@
 # $GATE_LOCK_DIR/gate.queue, named by its arrival time and PID, and waits
 # until its ticket is the oldest one whose process is alive. Then it waits,
 # as gate_wait does, and takes the first free slot, so that nobody holds a
-# slot while only waiting, a load generator excepted. While a slot is held,
-# it takes none within GATE_LOCK_STAGGER seconds of the last take recorded
-# in gate.last, so that the idle reading shows the gate just started. While
-# a slot is held, it also takes none within GATE_LOCK_SETTLE seconds (60) of
-# that take, unless it read GATE_LOCK_FREE plus GATE_LOCK_MARGIN percent (30
-# plus 15) of memory or more free: a gate reaches its peak memory after it
-# starts, so gates taken seconds apart would each see the same free memory
-# and together exceed it. A slot is held while its owner file names a live
-# process, so that a stale slot does not hold the next take back. gate.last
-# sits in $GATE_LOCK_DIR and is written aside and renamed. gate_wait waits
-# until GATE_LOCK_IDLE percent or more of the CPU was idle over the last
-# GATE_LOCK_POLL seconds, the 1-minute load is under GATE_LOCK_LOAD,
-# GATE_LOCK_DISK GB or more of disk is free where $GATE_LOCK_DIR sits (/tmp
-# when it is unset), and memory is admissible: a pressure level below 4
-# (macOS answers 1 normal, 2 warn, 4 critical) with GATE_LOCK_FREE percent
-# (30) of memory or more free. It adds no peak to that reading, since it is
-# not told which gate follows. Where the level cannot be read, the
-# percentage free decides alone. Where any other read fails, as off macOS,
-# it does not wait on that read. It prints the idle percentage, the load,
-# the level, the percentage free and the disk free, `?` for each read that
-# failed, and then names those reads. The idle percentage is the gate; the
-# load, which on macOS counts threads that use no CPU, is only a ceiling
-# that catches a runaway. These waits have no bound, nor has the wait for
-# gate.generator: holders that never finish keep every waiter waiting. This
-# names them:
+# slot while only waiting, a caller of gate_take_all excepted. While a slot
+# is held, it takes none within GATE_LOCK_STAGGER seconds of the last take
+# recorded in gate.last, so that the idle reading shows the gate just
+# started. While a slot is held, it also takes none within GATE_LOCK_SETTLE
+# seconds (60) of that take, unless it read GATE_LOCK_FREE plus
+# GATE_LOCK_MARGIN percent (30 plus 15) of memory or more free: a gate
+# reaches its peak memory after it starts, so gates taken seconds apart
+# would each see the same free memory and together exceed it. A slot is held
+# while its owner file names a live process, so that a stale slot does not
+# hold the next take back. gate.last sits in $GATE_LOCK_DIR and is written
+# aside and renamed. gate_wait waits until GATE_LOCK_IDLE percent or more of
+# the CPU was idle over the last GATE_LOCK_POLL seconds, the 1-minute load
+# is under GATE_LOCK_LOAD, GATE_LOCK_DISK GB or more of disk is free where
+# $GATE_LOCK_DIR sits (/tmp when it is unset), and memory is admissible: a
+# pressure level below 4 (macOS answers 1 normal, 2 warn, 4 critical) with
+# GATE_LOCK_FREE percent (30) of memory or more free. It adds no peak to
+# that reading, since it is not told which gate follows. Where the level
+# cannot be read, the percentage free decides alone. Where any other read
+# fails, as off macOS, it does not wait on that read. It prints the idle
+# percentage, the load, the level, the percentage free and the disk free,
+# `?` for each read that failed, and then names those reads. The idle
+# percentage is the gate; the load, which on macOS counts threads that use
+# no CPU, is only a ceiling that catches a runaway. These waits have no
+# bound, nor has the wait for gate.generator: holders that never finish keep
+# every waiter waiting. This names them:
 #
 #   cat "${GATE_LOCK_DIR:-/tmp/claude-$(id -u)/gate}"/gate.lock*/owner
 #   cat "${GATE_LOCK_DIR:-/tmp/claude-$(id -u)/gate}"/gate.generator/owner

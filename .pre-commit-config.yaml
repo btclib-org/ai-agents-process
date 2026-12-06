@@ -194,12 +194,13 @@ repos:
         files: ^scripts/(test-)?unpushed-branches\.py$
         pass_filenames: false
       # what scripts/sweep.sh removes and refuses on fixture directories,
-      # run through its own shebang as check-changelog below is
+      # and what it prunes on fixture caches under scripts/gate-lock.sh's
+      # lock, run through its own shebang as check-changelog below is
       - id: test-sweep
         name: sweep.sh answers as its test expects
         language: unsupported_script
         entry: scripts/test-sweep.sh
-        files: ^(scripts/(test-)?sweep\.sh|process/every-role\.md)$
+        files: ^(scripts/((test-)?sweep|gate-lock)\.sh|process/every-role\.md)$
         pass_filenames: false
       # the gate blocks of process/writing.md under the sandbox; the
       # script skips where sandbox-exec is absent, as on lint.yml's
