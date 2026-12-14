@@ -83,7 +83,7 @@ repos:
   # the link hooks' pin below, so that it reads the types the hooks run
   # with
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         name: ruff check (in place fixes)
@@ -382,7 +382,7 @@ repos:
         types: [markdown]
         exclude: ^(CHANGELOG|RELEASE_NOTES)\.md$
   - repo: https://github.com/rbubley/mirrors-prettier
-    rev: v3.10.1
+    rev: v3.10.3
     hooks:
       - id: prettier
         name: prettier (yaml and jsonc, in place fixes)
@@ -416,7 +416,7 @@ repos:
   # reads every workflow and goes further than the schema does, into
   # expressions, contexts and runner labels
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: 0.39.0
+    rev: 0.40.0
     hooks:
       - id: check-dependabot
       # .github/ISSUE_TEMPLATE/ is read the same way and by nothing else
