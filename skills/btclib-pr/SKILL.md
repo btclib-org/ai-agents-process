@@ -91,7 +91,9 @@ A pull request whose diff fails *Outside contributors*' check is
 listed with that as what it waits on: its runs are the human's to
 approve. The human then reads the table with that CI running or done,
 and a session that works the pull request finds its checks already
-there.
+there. In the same pass, an outside contributor's draft that has not
+had its concept comment gets it, as *Outside contributors*' *A draft
+gets one concept comment* says.
 
 Show the human one table, grouped:
 
@@ -115,7 +117,10 @@ gh search prs --owner btclib-org --label release-hold --limit 200 \
   --json repository,number,url,state --jq '.[] | select(.state != "closed")'
 ```
 
-A draft is listed and not worked. Then put one decision
+A draft is listed and not worked. An outside contributor's draft gets
+no more than what the paragraph above gives it, its CI and its concept
+comment, and the duties *Outside contributors* gives every pull request
+of theirs, the sign-off ask and its closing day. Then put one decision
 (`every-session.md`'s *When the human has to decide*): which to work,
 and in what order, the recommended order first with its reason. In a
 repository whose `main` is red, its repair comes first (*Landing*'s
@@ -135,7 +140,9 @@ approval is not obvious ends as a deferred item (*Where it is not
 obvious*), never as "not worked". Where the session cannot push to
 another person's branch, its findings are posted as *Another person's
 branch* says, and the deferred item names the author as what it waits
-on.
+on. The concept comment on an outside contributor's draft is posted at
+night as by day, before the table: it gives the session's reading and
+leaves the decision to the maintainer, so it asks the human nothing.
 
 ## Whose pull request it is
 
@@ -1570,6 +1577,24 @@ them, and so do the dedicated reviewer's inputs, which the session runs
 there for it. Where `orchestration.md`'s *Where the other client is
 unavailable* has the body record something, the comment that section
 names records it instead.
+
+**A draft gets one concept comment, and no review.** A draft does not
+ask for a code review, but its author may be waiting to hear whether
+the approach will be taken. So the session posts one comment, in the
+sweep before the table (*The sweep*) or when the draft is named, saying
+whether the approach answers the issue it closes and is one the
+maintainer would take, with no code findings; where it closes no issue,
+the comment says so. It is the session's reading, not the maintainer's
+acceptance: it promises no landing and leaves the decision to the
+maintainer. It meets `every-session.md`'s *What is posted on a forge*,
+and gives no verdict. It is posted once: where the pull request's
+comments, read with the first listing of *A pull request still lacking
+a sign-off* below, hold one by `gh api user --jq .login` that gives
+that reading, no other is posted while it stays a draft. The full
+review of this section, and its completion in place or its findings,
+start when the author marks it ready. Its CI is approved, and its
+sign-off asked for and its closing day kept, as for any pull request of
+theirs.
 
 **It is completed in place where `maintainerCanModify` is `true`**, with
 every fix the approval needs, blocking findings and nits alike, as the
