@@ -72,7 +72,7 @@ repos:
   # the shell scripts in the tree, which is a question for
   # `git ls-files '*.sh'` rather than a list written here.
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1-1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
   # the Python scripts in the tree, ruff at its defaults, but for the
@@ -83,7 +83,7 @@ repos:
   # the link hooks' pin below, so that it reads the types the hooks run
   # with
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         name: ruff check (in place fixes)
@@ -95,7 +95,7 @@ repos:
       - id: ruff-format
         name: ruff format (in place fixes)
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+    rev: v2.5.0
     hooks:
       - id: mypy
         args: [--strict]
@@ -311,7 +311,7 @@ repos:
   # the one every repository of the organization carries: prose moves
   # between them, and a paragraph that lints in one has to lint here
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.24.2
+    rev: v0.25.0
     hooks:
       - id: markdownlint-cli2
         name: markdownlint-cli2 (in place fixes)
@@ -382,7 +382,7 @@ repos:
         types: [markdown]
         exclude: ^(CHANGELOG|RELEASE_NOTES)\.md$
   - repo: https://github.com/rbubley/mirrors-prettier
-    rev: v3.10.1
+    rev: v3.10.3
     hooks:
       - id: prettier
         name: prettier (yaml and jsonc, in place fixes)
@@ -416,7 +416,7 @@ repos:
   # reads every workflow and goes further than the schema does, into
   # expressions, contexts and runner labels
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: 0.39.0
+    rev: 0.40.0
     hooks:
       - id: check-dependabot
       # .github/ISSUE_TEMPLATE/ is read the same way and by nothing else
